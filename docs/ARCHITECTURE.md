@@ -1,7 +1,9 @@
 # Architecture
 
 PROJECT FRONTLINE is built as a **deterministic shared simulation** with two front-ends: a browser client and a
-UE5 C++ scaffold. Everything that decides the outcome of a match lives on the server and in `shared/`.
+UE5 C++ scaffold. Everything that decides the outcome of a match lives in `shared/` and in the `Game` class —
+which normally runs in `server/`, and, on a static host with no backend, runs inside the browser tab instead
+(`client/js/localnet.js`). The rules do not change between the two: same file, same 60 Hz loop, same protocol.
 
 ## Layers
 
@@ -50,6 +52,8 @@ gravity, air control or collision. That is the core anti-drift decision of the p
 - `game.js` — match simulation: join/team/loadout, input ingestion (rate-limited to one per tick), fire
   validation (rate, magazine, reload, switch timers, spawn protection), spread rolled from a server seed,
   damage + kills + score, respawn timers, match clock and states, per-player movement history for lag comp.
+- `scripts/build-static.mjs` copies the client plus `shared/`, `vendor/` and the DOM-free `game.js`/`bots.js`
+  into `dist/`; that build is what Vercel publishes, and it plays offline against bots.
 - `bots.js` — `perceive`, `updateBot`, `BOT_PROFILES` (reaction, aim error, burst discipline), patrol→investigate
   →engage→cover→reload state machine. Bots are just players with `isBot: true`, so they obey the same weapon,
   collision and damage rules as humans.
@@ -60,6 +64,7 @@ gravity, air control or collision. That is the core anti-drift decision of the p
 | --- | --- |
 | `main.js` | Boot, menu, loadout, settings application, frame loop (fixed 60 Hz sim + render), event wiring. |
 | `net.js` | WebSocket lifecycle, snapshot buffer + interpolation, ping/RTT, reconnect handling. |
+| `localnet.js` | `LocalNet`, a transport with the same surface as `NetClient` that runs the real `Game` in-tab: static hosting has no server, so the authority (and the bots) move into the page. Messages are deep-copied on delivery so predicted state can never alias authoritative state. |
 | `player.js` | `LocalPlayer`: input sampling, predicted movement, reconciliation + visual offset, firing, ammo prediction, ADS/scope, recoil, death lockout, respawn. |
 | `world.js` | `three` renderer, procedural textures, map geometry, avatars, tracers, decals, particles, lighting/fog, quality scaling. |
 | `viewmodel.js` | Runtime-built first-person models for all three weapons, sway/bob/reload/recoil animation, muzzle flash. |

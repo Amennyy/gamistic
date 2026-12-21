@@ -9,6 +9,7 @@ import { World } from './world.js';
 import { ViewModel } from './viewmodel.js';
 import { LocalPlayer } from './player.js';
 import { NetClient } from './net.js';
+import { LocalNet } from './localnet.js';
 import { InputManager } from './input.js';
 import { AudioEngine } from './audio.js';
 import { HUD } from './hud.js';
@@ -53,7 +54,7 @@ const app = {
   frame: 0,
 };
 
-const net = new NetClient({
+const netHandlers = {
   onWelcome: handleWelcome,
   onSnapshot: handleSnapshot,
   onShot: handleShot,
@@ -66,8 +67,12 @@ const net = new NetClient({
   onWeaponEvent: handleWeaponEvent,
   onDisconnect: handleDisconnect,
   onError: (msg) => hud.toast(`Server: ${msg.code ?? 'error'}`),
-});
+};
+
+/** Transport can be swapped at deploy time: WebSocket server, or local AI. */
+let net = new NetClient(netHandlers);
 player.net = net;
+let serverOnline = false;
 
 /* ------------------------------------------------------------------ */
 /* Input wiring                                                        */
@@ -154,11 +159,18 @@ async function fetchStatus() {
   try {
     const res = await fetch('/health', { cache: 'no-store' });
     const data = await res.json();
+    // A static host may answer 200 with index.html for unknown paths, so a
+    // successful response is not enough: the body has to be a real health probe.
+    if (data?.ok !== true) throw new Error('not a game server');
+    serverOnline = true;
     serverStatus.textContent = `ONLINE · ${data.players} HUMAN · ${data.bots} AI`;
     serverStatus.classList.remove('offline');
+    deployBtn.textContent = 'DEPLOY TO KARST';
   } catch {
-    serverStatus.textContent = 'OFFLINE';
+    serverOnline = false;
+    serverStatus.textContent = 'NO SERVER · OFFLINE PRACTICE AVAILABLE';
     serverStatus.classList.add('offline');
+    deployBtn.textContent = 'DEPLOY OFFLINE (VS AI)';
   }
 }
 
@@ -185,11 +197,22 @@ async function deploy() {
   hud.setName(name);
 
   try {
-    await net.connect({
-      name,
-      team: settings.team,
-      loadout: [settings.primary, settings.secondary],
-    });
+    if (serverOnline) {
+      try {
+        await net.connect({
+          name,
+          team: settings.team,
+          loadout: [settings.primary, settings.secondary],
+        });
+      } catch (err) {
+        // The health probe said online but the match server refused us: rather
+        // than dead-ending the player, start a local match and say so.
+        hud.toast(err.message || 'Server unavailable — starting AI practice', 4200);
+        await startLocalMatch(name);
+      }
+    } else {
+      await startLocalMatch(name);
+    }
   } catch (err) {
     app.mode = 'menu';
     deployBtn.disabled = false;
@@ -198,6 +221,20 @@ async function deploy() {
     serverStatus.classList.add('offline');
     hud.toast(err.message || 'Unable to join the match', 4200);
   }
+}
+
+/**
+ * Runs the authoritative simulation inside the tab (static hosting, or a server
+ * that is down). Same code as the Node server, bots as opponents.
+ */
+async function startLocalMatch(name) {
+  net = new LocalNet(netHandlers);
+  player.net = net;
+  await net.connect({
+    name,
+    team: settings.team,
+    loadout: [settings.primary, settings.secondary],
+  });
 }
 
 function handleWelcome(msg) {
@@ -224,7 +261,12 @@ function handleWelcome(msg) {
     hud.showHint('CLICK TO CAPTURE MOUSE');
     setTimeout(() => hud.hideHint(), 4000);
   }
-  hud.banner('DEPLOYED', `${MAP.name} · OPERATION BLACKOUT`, 2400);
+  if (net.offline) {
+    hud.banner('OFFLINE PRACTICE', 'AI OPPONENTS · NO SERVER CONNECTION', 2800);
+    hud.setObjective('Practice against AI. First to 30 wins.');
+  } else {
+    hud.banner('DEPLOYED', `${MAP.name} · OPERATION BLACKOUT`, 2400);
+  }
   audio.startAmbience();
 }
 
@@ -652,5 +694,8 @@ function boot() {
 
 boot();
 
-// Expose a tiny debug handle for QA and for the browser console.
-window.FRONTLINE = { net, player, world, settings, hud, input };
+// Expose a tiny debug handle for QA and for the browser console. `net` is
+// swapped when deploying offline, so expose it through a getter.
+const debugApi = { player, world, settings, hud, input };
+Object.defineProperty(debugApi, 'net', { get: () => net, enumerable: true });
+window.FRONTLINE = debugApi;

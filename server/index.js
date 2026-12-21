@@ -58,6 +58,14 @@ const STATIC_MOUNTS = [
 ];
 
 /**
+ * Simulation modules that the browser also loads: `client/js/localnet.js` runs
+ * the real `Game` in-tab on static hosts, so `main.js` imports it on every page.
+ * Serving only these two keeps the rest of `server/` private (and they are
+ * DOM-free, so they are safe to hand to the browser).
+ */
+const STATIC_MODULES = new Set(['/server/game.js', '/server/bots.js']);
+
+/**
  * Hosting proxies sometimes forward a path prefix (`/preview/js/main.js`), and
  * static hosts expose the client under `/client/`. Both are handled by looking
  * for a known mount anywhere in the path, so a deployment never 404s purely
@@ -92,6 +100,11 @@ async function serveStatic(req, res) {
   if (pathname === '/favicon.ico') {
     res.writeHead(204).end();
     return;
+  }
+
+  const modulePath = pathname.slice(pathname.lastIndexOf('/server/'));
+  if (STATIC_MODULES.has(modulePath)) {
+    return sendFile(res, path.join(ROOT, modulePath));
   }
 
   const match = findMount(pathname);

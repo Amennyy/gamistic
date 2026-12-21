@@ -1,7 +1,7 @@
 # Testing
 
 ```bash
-npm test               # all 80 tests, ~16 s
+npm test               # all 90 tests, ~22 s
 npm run test:unit      # shared simulation + server rules
 npm run test:ai        # bot perception, engagement, friendly fire
 npm run test:client    # prediction, HUD DOM, render module contracts
@@ -10,7 +10,9 @@ node --test test/routing.test.js  # deployment routing + built-in WebSocket serv
 npm run doctor         # live deployment self-check
 npm run smoke:render   # mocked-WebGL2 construction + 30 render frames
 npm run smoke:app      # real client in JSDOM: menu -> join -> move -> fire
-npm run verify         # npm test + render smoke
+npm run smoke:offline  # static build with NO backend: menu, offline match, move, fire
+npm run test:offline   # LocalNet transport + static build contents
+npm run verify         # npm test + render smoke + offline smoke + Unreal checks
 ```
 
 ## What is covered
@@ -27,11 +29,20 @@ npm run verify         # npm test + render smoke
 | `test/server.e2e.test.js` | 1 | Real server + two `ws` clients: join, teams, bot fill, identical scores, replicated movement, shot broadcast, server ammo decrement, double-fire rejection, reload refill. |
 | `test/assets.test.js` | 5 | Every bare import is in the import map and committed, every relative import resolves inside a served root with matching filename casing, page assets exist, every DOM id the code queries exists, CSS `url()` targets exist. |
 | `test/websocket.test.js` | 8 | The built-in RFC 6455 server, driven by a raw TCP client: handshake accept key, wrong path, masked echo, fragmented reassembly, ping/pong, 16-bit lengths, unmasked-frame rejection, payload cap. |
+| `test/localnet.test.js` | 5 | Offline transport: local match with bots, movement through the shared simulation, fire-rate-limited ammo with no double-spend, welcome/snapshots are deep copies (no aliasing of authority), disconnect stops the loop. |
+| `test/build-static.test.js` | 5 | Static build: it runs, ships every asset the page imports (including the import map), contains the DOM-free `server/game.js` + `bots.js` for in-browser authority, imports no Node-only modules, and stays under 8 MB. |
 | `test/routing.test.js` | 7 | Deployment: page at `/` and `/client/`, every imported module and its MIME type, vendored three, proxy path prefixes, traversal rejection, `/health`, and a WebSocket handshake + join through the built-in server. |
 
 `scripts/app-smoke.mjs` is the closest automated substitute for a human opening the page: it boots the real
 `main.js` in JSDOM with a mocked GPU, clicks **DEPLOY**, joins the real server, presses `W`, asserts the player
 moved, fires and asserts ammo dropped, verifies snapshots and match state, and fails on any client error.
+
+`scripts/offline-smoke.mjs` is the static-deployment equivalent of `app-smoke.mjs`: it builds `dist/`, serves it with
+`/health` and `/ws` deliberately 404ing (exactly what Vercel/Pages do), boots the real client in JSDOM, asserts the
+menu reports `NO SERVER · OFFLINE PRACTICE AVAILABLE`, crawls the built module graph by URL (at the domain root
+and under a `/gamistic/` subpath) so a broken import map fails here instead of on the live site,, deploys, asserts a local match with 5 bots, moves on `W`,
+and fires — checking that predicted ammo and the in-tab authority agree. It caught the aliasing bug where a
+predicted shot decremented server ammo twice.
 
 `scripts/render-smoke.mjs` constructs the real `World` and `ViewModel` against a mocked WebGL2 context, builds
 all three weapons, spawns 30 frames of avatars/tracers/decals/impacts and switches quality profiles. It catches
@@ -42,8 +53,9 @@ API misuse and missing materials; it cannot judge how anything looks.
 - Tests import production modules directly; nothing is mocked except browser globals.
 - jsdom globals are installed with `Object.defineProperty` (`defineGlobal`) because Node 22 exposes
   `navigator`, `WebSocket` and `location` as getter-only.
-- Any test that creates a `NetClient` must call `net.disconnect()`; its ping and interpolation timers otherwise keep
-  the event loop alive and `node --test` hangs.
+- Any test that creates a `NetClient` or `LocalNet` must disconnect it; their ping/interpolation/simulation timers
+  otherwise keep the event loop alive and `node --test` hangs. `LocalNet` tests register `t.after(() => net.disconnect())`
+  so a failed assertion cannot hang the run.
 - Server tests inject `send`/`broadcast`/`log` callbacks, so no sockets are needed.
 - e2e picks a random port in 3500–3900 and waits for `/health`, so it can run while `npm start` is already bound
   to 3000.

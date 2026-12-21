@@ -96,11 +96,72 @@ location / {
 `proxy_read_timeout` matters: the simulation is mostly one-way (20 Hz snapshots), so an idle-looking connection
 must not be cut.
 
-### Static hosting (GitHub Pages, Netlify, S3…)
+## Two deployment shapes
 
-A static host can serve the client, and the menu will load, but **multiplayer cannot work**: the game needs the
-authoritative server for movement validation, damage and scoring, and `ws://` has no backend to talk to. The menu
-will report `OFFLINE` and deploying will fail with a clear message. Use a Node host for anything playable.
+| Shape | Hosts | Playable? | Multiplayer? |
+| --- | --- | --- | --- |
+| **Node server** (`node server/index.js`) | Docker, Render, Railway, Fly, VPS | yes | **yes** (shared authority, other devices join over `/ws`) |
+| **Static build** (`dist/`) | Vercel, Netlify, GitHub Pages, S3 | yes, vs bots | no (each tab is its own authority) |
+
+Pick by requirement: online matches need the Node server; "give me a link that plays today" can be static.
+
+```bash
+npm run build:static   # → dist/  (28 files, ~2.4 MB, no bundler, no install)
+```
+
+The build copies `client/`, `shared/`, `vendor/`, `server/game.js` and `server/bots.js` and adds `.nojekyll`.
+Nothing is transformed — the browser loads the same ESM modules the server does.
+
+### How a static deploy stays playable
+
+`client/js/localnet.js` implements `LocalNet`, a drop-in replacement for the WebSocket client. It constructs the
+**same** `Game` class the server uses, feeds it the same `join`/`input`/`fire`/`reload` messages, runs the same
+60 Hz loop and delivers the same S2C messages back — through `JSON.parse(JSON.stringify(...))`, so the client
+never holds a reference to authoritative state (that aliasing bug once made predicted fire spend server ammo
+twice). Bots come from `server/bots.js`, so AI behaviour is identical to a hosted match.
+
+Selection happens at boot in `client/js/main.js`:
+
+1. `GET /health` — only a JSON body with `ok: true` counts as a server (static hosts often answer `200` with an
+   SPA fallback page, which must not be mistaken for a live backend).
+2. Server found → real WebSocket transport, normal online play.
+3. No server (or a socket that fails to open) → `LocalNet`, menu shows `NO SERVER · OFFLINE PRACTICE AVAILABLE`,
+   the deploy button reads `DEPLOY OFFLINE (VS AI)`, and in-match HUD shows `OFFLINE PRACTICE · AI OPPONENTS`.
+
+### Vercel
+
+`vercel.json` is committed and does everything:
+
+```json
+{
+  "framework": null,
+  "installCommand": "echo "no dependencies to install"",
+  "buildCommand": "node scripts/build-static.mjs",
+  "outputDirectory": "dist"
+}
+```
+
+No environment variables, no output-directory guessing, no `npm install` (there is nothing to install). If the
+Vercel project was created earlier with the wrong preset (e.g. "Other" with no build command, or a Next.js
+preset), the dashboard settings override the file — set **Framework Preset: Other**, **Build Command**
+`node scripts/build-static.mjs`, **Output Directory** `dist`, **Install Command** `echo skip`, then redeploy
+with "Clear build cache".
+
+Why Vercel previously answered with its own `404: NOT_FOUND`: the project had nothing built or published (no
+build command, no output directory), so the request never reached the game. That is a Vercel-side 404, not the
+game's. `/health` on a static deploy returns the SPA fallback or 404, which is exactly why the client requires a
+JSON `ok: true` before it trusts a backend.
+
+Vercel's serverless functions cannot host this server either: the match loop is stateful and long-lived, and the
+protocol needs a WebSocket upgrade. Keep multiplayer on the Node host.
+
+### GitHub Pages / Netlify / S3
+
+Upload the contents of `dist/` (not the folder itself) to the branch/site root. The build rewrites the import map
+from `../vendor/` to `./vendor/`, so everything is document-relative and a subpath such as
+`user.github.io/gamistic/` works. `.nojekyll` is included so Underscore-style names are not filtered.
+`npm run smoke:offline` proves this: it crawls the built module graph the way a browser resolves it, at `/` and
+under a `/gamistic/` prefix, and fails if a single module 404s.
 
 ## Verifying a deployment
 
@@ -120,5 +181,12 @@ health endpoint and a real WebSocket handshake + join — then exits non-zero if
 3. Run `node scripts/doctor.mjs "$URL"` and follow the first failing line.
 4. If the platform shows "page not found" while `/health` works, the proxy is routing to the wrong port — set
    `PORT` to the port the platform expects (many set it for you; the server honours it).
-5. If the page loads but stays on the menu with `OFFLINE`, WebSockets are being blocked or not proxied: check the
-   upgrade headers (`101 Switching Protocols` in the browser network tab).
+5. If the page loads but stays on the menu with `NO SERVER`, you are on a static host (or WebSockets are blocked):
+   check the upgrade headers (`101 Switching Protocols` in the browser network tab). Deploy the Node server, or
+   accept offline practice vs bots.
+6. Vercel answers `404: NOT_FOUND` with a Vercel-styled page → the project has no build output. Check
+   **Build Command** `node scripts/build-static.mjs` and **Output Directory** `dist`, then redeploy with a cleared
+   cache.
+7. `npm run smoke:offline` reproduces a static deployment locally: it serves `dist/` with 404s on `/health` and
+   `/ws`, boots the real client, starts the offline match, moves and fires. If that passes, a static host will
+   work too.

@@ -66,6 +66,9 @@ test('serves every module the client imports with the right MIME type', async ()
     ['/js/viewmodel.js', 'javascript'],
     ['/shared/map.js', 'javascript'],
     ['/shared/weapons.js', 'javascript'],
+    // Served to the browser because the offline transport runs the real Game in-tab.
+    ['/server/game.js', 'javascript'],
+    ['/server/bots.js', 'javascript'],
     ['/vendor/three.module.js', 'javascript'],
     ['/vendor/three.core.js', 'javascript'],
     ['/vendor/addons/utils/BufferGeometryUtils.js', 'javascript'],
@@ -101,6 +104,12 @@ test('unknown routes are 404 and traversal cannot escape a mount', async () => {
 
   const encoded = await fetch(`${ORIGIN}/js/..%2f..%2fserver%2findex.js`);
   assert.notEqual(encoded.status, 200, 'encoded traversal must be rejected');
+
+  // Only the two DOM-free simulation modules are exported from server/.
+  for (const path of ['/server/index.js', '/server/websocket.js']) {
+    const res = await fetch(ORIGIN + path);
+    assert.equal(res.status, 404, `${path} must stay private`);
+  }
 });
 
 test('health reports a live match instance', async () => {
