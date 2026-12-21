@@ -23,6 +23,9 @@ Thumbs.db
 *.swp
 *.log
 
+# Static build output (regenerate with `npm run build:static`)
+dist/
+
 # Local tooling
 .arena/
 .cache/

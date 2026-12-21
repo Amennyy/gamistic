@@ -37,7 +37,10 @@ const IMPORT_MAP = (() => {
 })();
 
 const SERVED_ROOTS = [CLIENT, SHARED, VENDOR].map((p) => p + '/');
-const servable = (file) => SERVED_ROOTS.some((root) => file.startsWith(root));
+// The two DOM-free simulation modules are also served, because the offline
+// transport (client/js/localnet.js) runs the real Game inside the browser.
+const SERVED_MODULES = [join(ROOT, 'server/game.js'), join(ROOT, 'server/bots.js')];
+const servable = (file) => SERVED_ROOTS.some((root) => file.startsWith(root)) || SERVED_MODULES.includes(file);
 
 test('every bare import is mapped and the mapped file is committed', () => {
   const specifiers = new Map();

@@ -55,6 +55,9 @@ await checkPage('/health', '"ok":true');
 await checkAsset('/css/style.css', 'text/css');
 await checkAsset('/js/main.js', 'javascript');
 await checkAsset('/shared/map.js', 'javascript');
+// Static deploys run the simulation in the browser, so these two must be reachable.
+await checkAsset('/server/game.js', 'javascript');
+await checkAsset('/server/bots.js', 'javascript');
 await checkAsset('/vendor/three.module.js', 'javascript');
 await checkAsset('/vendor/three.core.js', 'javascript');
 await checkAsset('/vendor/addons/utils/BufferGeometryUtils.js', 'javascript');

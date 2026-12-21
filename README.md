@@ -31,9 +31,11 @@ same match instance (`ws://<host>/ws`).
 
 ```bash
 npm run dev          # server with --watch
-npm test             # 80 tests (simulation, client, AI, e2e, routing, assets, WebSocket)
+npm test             # 90 tests (simulation, client, AI, e2e, routing, assets, WebSocket, offline)
 npm run smoke:render # headless render smoke test (mocked WebGL2)
 npm run smoke:app    # boots the real client in JSDOM, joins, moves and fires
+npm run smoke:offline# serves the static build with NO backend, plays a match vs bots
+npm run build:static # emit dist/ for Vercel, Netlify, GitHub Pages (no bundler, no install)
 npm run doctor       # deployment self-check (HTTP, assets, traversal, WebSocket join)
 npm run export:tuning# re-export shared tuning to Unreal/Data/*.csv
 ```
@@ -44,11 +46,21 @@ One Node process, no dependencies, no build step: start `node server/index.js` o
 Node ≥ 20 and it serves the game at `/`. `PORT`/`HOST` are honoured, `/health` is a ready health check, and
 `node scripts/doctor.mjs https://your-host` tells you exactly what a deployment is getting wrong.
 
-A `Dockerfile`, `render.yaml` and `Procfile` are included. Full instructions, proxy notes (WebSocket upgrade
-headers) and a "page does not load" checklist: [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
+A `Dockerfile`, `render.yaml`, `Procfile` and `vercel.json` are included. Full instructions, proxy notes
+(WebSocket upgrade headers) and a "page does not load" checklist: [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
 
-> A static host can serve the menu but **not** a playable match — hit detection, damage and scoring live on the
-> server. The client reports `OFFLINE` instead of pretending.
+Vercel cannot run the multiplayer server (no long-lived process, no WebSocket upgrade), so `vercel.json` deploys the
+static build instead: build command `node scripts/build-static.mjs`, output directory `dist`, install step skipped.
+That gives a playable offline match against bots. For real multiplayer, deploy the Node server to Render/Railway/Fly
+and point players at it.
+
+**Static hosting (Vercel, Netlify, GitHub Pages):** run `npm run build:static` and publish `dist/`. The page then
+detects that no backend exists, starts the *same* authoritative simulation inside the browser and plays a full
+offline match against 5 bots — one player, same movement, weapons, recoil, scoring and respawns. Online
+multiplayer still needs a Node host, because two devices must share one simulation.
+
+> Nothing is faked: on a static host the menu says `NO SERVER · OFFLINE PRACTICE AVAILABLE` and the match banner
+> says `OFFLINE PRACTICE`, so it is always clear which mode you are in.
 
 ## Controls
 
@@ -119,15 +131,16 @@ shared/            simulation code imported by BOTH sides (no DOM, no three)
 Unreal/            UE5.4 C++ scaffold, config, and exported data tables
 docs/              architecture, networking, gameplay, testing, milestones, porting, deployment
 vendor/            pinned three.js build + the two addons the client imports
-scripts/           headless smoke tests, the tuning exporter and the deployment doctor
-test/              80 node:test cases
+scripts/           headless smoke tests, static build, tuning exporter, deployment doctor
+test/              90 node:test cases
 ```
 
 ## Design decisions
 
-- **One simulation, two consumers.** `shared/` is plain ESM with no DOM or three.js imports, so the server and
+- **One simulation, three consumers.** `shared/` is plain ESM with no DOM or three.js imports, so the server and
   the client run the exact same `stepMovement`, collision and ballistics code. Prediction cannot drift from
-  authority because it is literally the same function.
+  authority because it is literally the same function. `server/game.js` is DOM-free too, which is why the static
+  build can ship it to the browser and run the authority in-tab (`client/js/localnet.js`).
 - **The server is the only judge.** The client sends intent; the server decides ammo, timing, damage and score.
   Fire rate, magazine size, spread and reload timing are all validated server-side.
 - **Smoothness over snapping.** A correction is turned into a temporary visual offset that decays, so a
