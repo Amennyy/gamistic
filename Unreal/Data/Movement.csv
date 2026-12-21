@@ -1,0 +1,26 @@
+Setting,Value,UnrealValue,Unit,Notes
+WalkSpeed,4.4,440,cm/s,CharacterMovement.MaxWalkSpeed
+SprintSpeed,6.7,670,cm/s,Applied while sprinting
+CrouchSpeed,2.3,230,cm/s,MaxWalkSpeedCrouched
+AdsSpeed,2.9,290,cm/s,Applied while aiming
+SlideSpeed,7.6,760,cm/s,LaunchCharacter impulse
+GroundAccel,60,6000,cm/s^2,GroundAcceleration
+AirAccel,14,1400,cm/s^2,AirControl ratio: 0.22
+Gravity,19.5,1950,cm/s^2,GravityScale = 1.99
+JumpVelocity,5.5,550,cm/s,JumpZVelocity
+EyeStand,1.62,162,cm,BaseEyeHeight from capsule centre
+EyeCrouch,1,100,cm,Camera lerp target
+StandHeight,1.8,180,cm,Capsule half height 90
+CrouchHeight,1.16,116,cm,CrouchedHalfHeight
+Radius,0.36,36,cm,Capsule radius
+StepHeight,0.46,46,cm,MaxStepHeight
+MaxHealth,100,100,hp,HealthComponent.MaxHealth
+SlideDuration,0.55,0.55,s,Slide timer
+SlideCooldown,1.1,1.1,s,Slide timer gate
+RespawnDelay,3,3,s,GameMode respawn
+MatchDuration,360,360,s,Match clock
+ScoreLimit,30,30,kills,TDM target
+TeamSize,3,3,players,Bot fill target
+ServerTickRate,60,60,Hz,NetServerMaxTickRate
+MaxLagCompensation,250,250,ms,Rewind cap
+PhysicsSubstep,,,s,MaxSubstepDeltaTime

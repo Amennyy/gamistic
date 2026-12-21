@@ -1,0 +1,4 @@
+Name,Role,Slot,FireMode,Damage,HeadshotMultiplier,LimbMultiplier,RoundsPerMinute,MagazineSize,ReserveAmmo,ReloadTime,ReloadEmptyTime,EquipTime,AdsTime,HipSpreadDegrees,AdsSpreadDegrees,MovingSpreadPenalty,AirborneSpreadDegrees,BloomPerShot,MaxBloom,RangeStart,RangeEnd,MinDamageScale,AdsFieldOfView,Scoped,PelletCount,RecoilRecovery,RecoilHorizontalRandom,ViewKick,RecoilPattern
+VK-74,Assault Rifle,0,Automatic,25,2,0.82,640,30,180,2.05,2.6,0.42,0.2,1.9,0.1,2.2,4.5,0.22,4.2,4500,14000,0.62,58,False,1,7.2,0.12,0.9,1.05/0.18 1/-0.22 0.92/0.3 0.86/-0.32 0.8/0.36 0.78/-0.4 0.72/0.42 0.7/-0.44 0.66/0.4 0.62/-0.36
+M-90 KESTREL,Sniper Rifle,1,Single,92,2.5,0.9,46,5,25,2.9,3.4,0.62,0.44,4.4,0.02,5.2,7,0.6,6,16000,26000,0.85,16,True,1,3.1,0.1,2.4,4.6/0.35 4.4/-0.4 4.2/0.3 4/0
+SD-9 VECTOR,Sidearm,2,Single,29,2,0.85,380,12,60,1.35,1.75,0.28,0.15,2.5,0.22,2.8,5,0.35,3.6,2600,7000,0.5,62,False,1,10.5,0.16,1.2,1.5/0.2 1.3/-0.25 1.1/0.3 1/-0.2
