@@ -20,7 +20,14 @@ each, with the evidence attached.
 
 - ES modules, no bundler. Node ≥ 20.
 - Shared movement/collision/ballistics so client prediction and server authority cannot drift.
-- 60 tests green via `npm test`.
+- 80 tests green via `npm test`.
+
+## Deployment hardening (post-review)
+
+Found while triaging a "page not found" deployment: the process imported `ws`, so a host that started it without
+`npm install` crashed before binding the port, and the proxy answered for it. The runtime is now dependency-free
+(vendored three.js, built-in RFC 6455 server), routing tolerates proxy prefixes, and `test/routing.test.js` +
+`scripts/doctor.mjs` cover the failure mode.
 
 ## M1 — authority
 

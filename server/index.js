@@ -11,7 +11,7 @@ import http from 'node:http';
 import { readFile, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { WebSocketServer } from 'ws';
+import { WebSocketServer } from './websocket.js';
 
 import { Game } from './game.js';
 import { NET } from '../shared/constants.js';
@@ -43,42 +43,70 @@ const MIME = {
   '.map': 'application/json',
 };
 
-/** Whitelisted roots: everything else is a 404, which kills path traversal. */
+/**
+ * Whitelisted roots: everything else is a 404, which kills path traversal.
+ * Vendor assets are committed in ./vendor so the server needs no `npm install`.
+ */
 const STATIC_MOUNTS = [
   { prefix: '/js/', dir: path.join(ROOT, 'client/js') },
   { prefix: '/css/', dir: path.join(ROOT, 'client/css') },
   { prefix: '/shared/', dir: path.join(ROOT, 'shared') },
+  { prefix: '/client/', dir: path.join(ROOT, 'client') },
   { prefix: '/assets/', dir: path.join(ROOT, 'client/assets') },
-  { prefix: '/vendor/addons/', dir: path.join(ROOT, 'node_modules/three/examples/jsm') },
-  { prefix: '/vendor/', dir: path.join(ROOT, 'node_modules/three/build') },
+  { prefix: '/vendor/addons/', dir: path.join(ROOT, 'vendor/addons') },
+  { prefix: '/vendor/', dir: path.join(ROOT, 'vendor') },
 ];
+
+/**
+ * Hosting proxies sometimes forward a path prefix (`/preview/js/main.js`), and
+ * static hosts expose the client under `/client/`. Both are handled by looking
+ * for a known mount anywhere in the path, so a deployment never 404s purely
+ * because of where it is mounted.
+ */
+function findMount(pathname) {
+  for (const mount of STATIC_MOUNTS) {
+    if (pathname.startsWith(mount.prefix)) return { mount, rel: pathname.slice(mount.prefix.length) };
+  }
+  for (const mount of STATIC_MOUNTS) {
+    const index = pathname.indexOf(mount.prefix);
+    if (index > 0) return { mount, rel: pathname.slice(index + mount.prefix.length) };
+  }
+  return null;
+}
 
 async function serveStatic(req, res) {
   const url = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
   let pathname = decodeURIComponent(url.pathname);
 
-  if (pathname === '/' || pathname === '/index.html') {
+  if (pathname === '/' || pathname === '/index.html' || pathname === '/client' || pathname === '/client/') {
     return sendFile(res, path.join(ROOT, 'client/index.html'));
   }
   if (pathname === '/health') {
-    res.writeHead(200, { 'content-type': 'application/json' });
+    res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' });
     res.end(JSON.stringify({ ok: true, players: game.humanCount(), bots: game.players.size - game.humanCount() }));
     return;
   }
 
-  for (const mount of STATIC_MOUNTS) {
-    if (!pathname.startsWith(mount.prefix)) continue;
-    const rel = pathname.slice(mount.prefix.length);
-    const resolved = path.resolve(mount.dir, rel);
-    if (!resolved.startsWith(mount.dir + path.sep)) {
-      res.writeHead(403).end('Forbidden');
-      return;
-    }
-    return sendFile(res, resolved);
+  // The favicon is an inline data URI in index.html; answer the browser's
+  // speculative request without polluting logs or the 404 counter.
+  if (pathname === '/favicon.ico') {
+    res.writeHead(204).end();
+    return;
   }
 
-  res.writeHead(404, { 'content-type': 'text/plain' });
-  res.end('Not found');
+  const match = findMount(pathname);
+  if (!match) {
+    res.writeHead(404, { 'content-type': 'text/plain' });
+    res.end('Not found');
+    return;
+  }
+
+  const resolved = path.resolve(match.mount.dir, match.rel);
+  if (!resolved.startsWith(match.mount.dir + path.sep)) {
+    res.writeHead(403).end('Forbidden');
+    return;
+  }
+  return sendFile(res, resolved);
 }
 
 async function sendFile(res, filePath) {
@@ -139,7 +167,11 @@ const loop = setInterval(() => {
   accumulator += dt;
   let steps = 0;
   while (accumulator >= STEP && steps < 8) {
-    game.update(STEP);
+    try {
+      game.update(STEP);
+    } catch (err) {
+      console.error('[sim] update failed', err?.stack || err);
+    }
     accumulator -= STEP;
     steps += 1;
   }
@@ -166,6 +198,16 @@ wss.on('connection', (ws) => {
 
   ws.on('message', (raw) => {
     if (typeof raw !== 'string' && !(raw instanceof Buffer)) return;
+    try {
+      handleMessage(raw);
+    } catch (err) {
+      // A hostile or truncated message may still reach a code path that throws;
+      // log it, drop the message, keep the match alive for everyone else.
+      console.error('[ws] message handler error', err?.stack || err);
+    }
+  });
+
+  function handleMessage(raw) {
     const msg = parseMessage(raw.toString());
     if (!msg) return;
 
@@ -239,7 +281,7 @@ wss.on('connection', (ws) => {
       default:
         break;
     }
-  });
+  }
 
   ws.on('close', () => {
     if (ws.playerId !== undefined) {
@@ -261,12 +303,22 @@ const heartbeat = setInterval(() => {
       client.terminate();
       continue;
     }
+    if (client.readyState !== 1) continue;
     client.isAlive = false;
     client.ping();
   }
 }, 1000);
 
 wss.on('close', () => clearInterval(heartbeat));
+
+server.on('error', (err) => {
+  if (err.code === 'EADDRINUSE') {
+    console.error(`[server] port ${PORT} is already in use - set PORT to a free port`);
+  } else {
+    console.error('[server] failed to listen:', err);
+  }
+  process.exit(1);
+});
 
 server.listen(PORT, HOST, () => {
   console.log(`PROJECT FRONTLINE server listening on http://${HOST}:${PORT}`);
@@ -283,6 +335,10 @@ const shutdown = () => {
   server.close(() => process.exit(0));
   setTimeout(() => process.exit(0), 1500).unref();
 };
+
+process.on('unhandledRejection', (err) => {
+  console.error('[server] unhandled rejection', err);
+});
 
 process.on('SIGINT', shutdown);
 process.on('SIGTERM', shutdown);

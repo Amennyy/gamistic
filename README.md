@@ -16,23 +16,39 @@ Weapons  VK-74 (full-auto rifle) · M-90 KESTREL (bolt-action sniper) · SD-9 VE
 ## Quick start
 
 ```bash
-npm install          # three, ws, jsdom
 npm start            # http://localhost:3000  (set PORT / HOST to override)
 ```
 
-Open the page, pick a callsign, team and loadout, then **DEPLOY TO KARST**. The same server serves the client,
-the shared simulation code and `three` itself, so there is no CDN, no bundler and no build step.
+That is the whole setup: **the runtime has zero npm dependencies**. three.js is vendored in `vendor/`, the
+WebSocket server is implemented in `server/websocket.js`, and the same process serves the client, the shared
+simulation code and the socket endpoint. No CDN, no bundler, no build step, no install.
+
+Open the page, pick a callsign, team and loadout, then **DEPLOY TO KARST**. `npm install` is only needed for the
+test suite (three, ws, jsdom) — never to play or to deploy.
 
 For a second player, open the same URL in another tab or on another device on the LAN — both websockets join the
 same match instance (`ws://<host>/ws`).
 
 ```bash
 npm run dev          # server with --watch
-npm test             # 60 tests (movement, weapons, game rules, client, AI, 2-player e2e)
+npm test             # 80 tests (simulation, client, AI, e2e, routing, assets, WebSocket)
 npm run smoke:render # headless render smoke test (mocked WebGL2)
 npm run smoke:app    # boots the real client in JSDOM, joins, moves and fires
+npm run doctor       # deployment self-check (HTTP, assets, traversal, WebSocket join)
 npm run export:tuning# re-export shared tuning to Unreal/Data/*.csv
 ```
+
+## Deploy
+
+One Node process, no dependencies, no build step: start `node server/index.js` on any host that can run
+Node ≥ 20 and it serves the game at `/`. `PORT`/`HOST` are honoured, `/health` is a ready health check, and
+`node scripts/doctor.mjs https://your-host` tells you exactly what a deployment is getting wrong.
+
+A `Dockerfile`, `render.yaml` and `Procfile` are included. Full instructions, proxy notes (WebSocket upgrade
+headers) and a "page does not load" checklist: [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
+
+> A static host can serve the menu but **not** a playable match — hit detection, damage and scoring live on the
+> server. The client reports `OFFLINE` instead of pretending.
 
 ## Controls
 
@@ -101,9 +117,10 @@ shared/            simulation code imported by BOTH sides (no DOM, no three)
   protocol.js      message schema, validation, flag packing
   ballistics.js    hit resolution and hit zones
 Unreal/            UE5.4 C++ scaffold, config, and exported data tables
-docs/              architecture, networking, gameplay, testing, milestones, porting
-scripts/           headless smoke tests and the tuning exporter
-test/              60 node:test cases
+docs/              architecture, networking, gameplay, testing, milestones, porting, deployment
+vendor/            pinned three.js build + the two addons the client imports
+scripts/           headless smoke tests, the tuning exporter and the deployment doctor
+test/              80 node:test cases
 ```
 
 ## Design decisions
@@ -126,6 +143,8 @@ Read next: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) · [docs/NETWORKING.md](
 ## Known limits
 
 - The web build is a **vertical slice**: one map, one mode, no progression, no persistence, no accounts.
+- The built-in WebSocket server is deliberately minimal (no permessage-deflate, no extensions); it is validated
+  against the `ws` client in tests and is sufficient for the game's JSON protocol.
 - The prototype server is a single match per process and trusts the TCP/WebSocket transport for ordering.
 - UE5 assets (level, meshes, anims, Niagara) are not included; the C++ scaffold compiles against UE 5.4 once
   content classes referenced by Blueprints exist.
@@ -134,5 +153,5 @@ Read next: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) · [docs/NETWORKING.md](
 
 ## Licence
 
-Original work, all rights reserved. Third-party runtime dependencies: three.js (MIT), ws (MIT), jsdom (MIT,
-development only).
+Original work, all rights reserved. Bundled third-party code: three.js (MIT, vendored in `vendor/`).
+Development-only dependencies: jsdom and ws (both MIT), used by the test suite.
