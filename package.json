@@ -1,0 +1,32 @@
+{
+  "name": "project-frontline",
+  "version": "0.3.0",
+  "private": true,
+  "type": "module",
+  "description": "PROJECT FRONTLINE - playable modern military FPS prototype (authoritative-server, WebGL client)",
+  "license": "UNLICENSED",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "start": "node server/index.js",
+    "dev": "node --watch server/index.js",
+    "test": "node --test \"test/*.test.js\"",
+    "test:unit": "node --test test/movement.test.js test/weapons.test.js test/game.test.js",
+    "test:client": "node --test test/client-player.test.js test/client-ui.test.js test/client-render.test.js",
+    "test:e2e": "node --test test/server.e2e.test.js",
+    "test:ai": "node --test test/bots.test.js",
+    "smoke:render": "node scripts/render-smoke.mjs",
+    "smoke:app": "node scripts/app-smoke.mjs",
+    "export:tuning": "node scripts/export-tuning.mjs",
+    "verify": "npm test && npm run smoke:render && npm run check:unreal",
+    "check:unreal": "node scripts/check-unreal.mjs"
+  },
+  "dependencies": {
+    "three": "^0.188.0",
+    "ws": "^8.23.4"
+  },
+  "devDependencies": {
+    "jsdom": "^31.3.0"
+  }
+}

@@ -1,0 +1,20 @@
+{
+  "FileVersion": 3,
+  "EngineAssociation": "5.4",
+  "Category": "Game",
+  "Description": "PROJECT FRONTLINE - original modern military FPS prototype",
+  "Modules": [
+    {
+      "Name": "ProjectFrontline",
+      "Type": "Runtime",
+      "LoadingPhase": "Default",
+      "AdditionalDependencies": ["Engine", "UMG", "AIModule"]
+    }
+  ],
+  "Plugins": [
+    { "Name": "EnhancedInput", "Enabled": true },
+    { "Name": "ModelingToolsEditorMode", "Enabled": true, "TargetAllowList": ["Editor"] },
+    { "Name": "AndroidFileServer", "Enabled": true, "TargetAllowList": ["Editor"] }
+  ],
+  "TargetPlatforms": ["Windows", "Android", "IOS"]
+}

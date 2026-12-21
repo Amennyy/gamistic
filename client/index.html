@@ -1,0 +1,384 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover"
+    />
+    <meta name="theme-color" content="#0b0d0f" />
+    <meta name="description" content="PROJECT FRONTLINE - modern military FPS prototype. Authoritative-server multiplayer on PC and mobile." />
+    <title>PROJECT FRONTLINE // PROTOTYPE</title>
+    <link rel="stylesheet" href="/css/style.css" />
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'><rect width='64' height='64' fill='%230b0d0f'/><path d='M12 44 32 14l20 30H12z' fill='%23ffb648'/></svg>" />
+    <script type="importmap">
+      {
+        "imports": {
+          "three": "/vendor/three.module.js",
+          "three/addons/": "/vendor/addons/"
+        }
+      }
+    </script>
+  </head>
+  <body>
+    <div id="app">
+      <canvas id="scene"></canvas>
+
+      <!-- ============================== HUD ============================== -->
+      <div id="hud" class="hidden">
+        <div id="damage-layer"></div>
+
+        <div id="crosshair">
+          <span class="ch ch-t"></span>
+          <span class="ch ch-b"></span>
+          <span class="ch ch-l"></span>
+          <span class="ch ch-r"></span>
+          <span class="ch-dot"></span>
+        </div>
+
+        <div id="scope" class="hidden">
+          <div class="scope-mask"></div>
+          <div class="scope-ring"></div>
+          <div class="scope-cross"></div>
+          <div class="scope-mildots"></div>
+        </div>
+
+        <div id="hitmarker"><span></span><span></span><span></span><span></span></div>
+
+        <div id="topbar">
+          <div class="team-score" id="score-blue">
+            <span class="score" data-score-blue>0</span>
+            <span class="label">HALDEN</span>
+          </div>
+          <div id="match-clock">
+            <span id="clock-value">6:00</span>
+            <span id="match-state">WARMUP</span>
+          </div>
+          <div class="team-score right" id="score-red">
+            <span class="score" data-score-red>0</span>
+            <span class="label">VARKAAN</span>
+          </div>
+        </div>
+
+        <div id="banner" class="hidden"></div>
+        <div id="killfeed"></div>
+
+        <div id="vitals">
+          <div class="vitals-row">
+            <span class="tag">VITALS</span>
+            <span id="health-value">100</span>
+          </div>
+          <div class="health-bar"><div id="health-fill"></div></div>
+          <div class="vitals-sub">
+            <span id="operator-name">OPERATOR</span>
+            <span id="streak-value">STREAK 0</span>
+          </div>
+        </div>
+
+        <div id="weapon-panel">
+          <div class="weapon-name"><span id="weapon-name">VK-74</span><span id="weapon-role">ASSAULT RIFLE</span></div>
+          <div class="ammo">
+            <span id="ammo-mag">30</span><span class="slash">/</span><span id="ammo-reserve">180</span>
+          </div>
+          <div class="reload-bar"><div id="reload-fill"></div></div>
+          <div class="weapon-slots" id="weapon-slots"></div>
+        </div>
+
+        <div id="grenade-hint" class="hidden"></div>
+
+        <div id="netgraph">
+          <div><span class="k">PING</span><span id="net-ping">--</span></div>
+          <div><span class="k">TICK</span><span id="net-tick">--</span></div>
+          <div><span class="k">FPS</span><span id="net-fps">--</span></div>
+        </div>
+
+        <div id="objective">
+          <span class="obj-tag">OBJECTIVE</span>
+          <span id="objective-text">Eliminate hostile forces. First team to 30 wins.</span>
+        </div>
+
+        <div id="hint" class="hidden"></div>
+
+        <div id="death-screen" class="hidden">
+          <div class="death-inner">
+            <div class="death-kicker">YOU WERE ELIMINATED</div>
+            <div id="death-by">BY —</div>
+            <div class="respawn">
+              <span>REDEPLOYING IN</span>
+              <strong id="respawn-count">3</strong>
+            </div>
+            <div class="death-tip">Respawn is controlled by the server</div>
+          </div>
+        </div>
+
+        <div id="scoreboard" class="hidden">
+          <div class="sb-head"><span>PROJECT FRONTLINE</span><span>TEAM DEATHMATCH</span><span>FIRST TO 30</span></div>
+          <div class="sb-teams">
+            <div class="sb-team blue">
+              <div class="sb-title"><span>HALDEN</span><span class="sb-score" data-score-blue>0</span></div>
+              <div class="sb-rows" id="sb-blue"></div>
+            </div>
+            <div class="sb-team red">
+              <div class="sb-title"><span>VARKAAN</span><span class="sb-score" data-score-red>0</span></div>
+              <div class="sb-rows" id="sb-red"></div>
+            </div>
+          </div>
+          <div class="sb-foot"><span>SERVER AUTHORITATIVE</span><span id="sb-ping">-- ms</span><span>TAB TO CLOSE</span></div>
+        </div>
+
+        <div id="match-end" class="hidden">
+          <div class="me-inner">
+            <div class="me-kicker">MATCH COMPLETE</div>
+            <h2 id="me-winner">HALDEN VICTORY</h2>
+            <div class="me-scores"><span data-score-blue>0</span><em>—</em><span data-score-red>0</span></div>
+            <div id="me-stats"></div>
+            <div class="me-foot">Next match in <span id="me-countdown">14</span>s</div>
+          </div>
+        </div>
+
+        <!-- ========================= TOUCH CONTROLS ========================= -->
+        <div id="touch-controls" class="hidden">
+          <div id="look-zone"></div>
+          <div id="stick-zone">
+            <div id="stick-base"><div id="stick-knob"></div></div>
+          </div>
+          <div class="touch-buttons">
+            <button class="tbtn fire" data-touch="fire">FIRE</button>
+            <button class="tbtn ads" data-touch="ads">AIM</button>
+            <button class="tbtn small reload" data-touch="reload">R</button>
+            <button class="tbtn small jump" data-touch="jump">↑</button>
+            <button class="tbtn small crouch" data-touch="crouch">⌄</button>
+            <button class="tbtn small sprint" data-touch="sprint">»</button>
+            <button class="tbtn small swap" data-touch="switch">⇄</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- ============================== MENU ============================= -->
+      <div id="menu">
+        <div class="menu-backdrop"></div>
+        <div class="menu-shell">
+          <header class="brand">
+            <div class="brand-mark">
+              <span class="chev">◤</span>
+            </div>
+            <div>
+              <h1>PROJECT <b>FRONTLINE</b></h1>
+              <p>KARST TRAINING FACILITY · PROTOTYPE BUILD 0.3 · UNREAL-READY SYSTEMS</p>
+            </div>
+          </header>
+
+          <nav class="menu-tabs" id="menu-tabs">
+            <button class="tab active" data-tab="play">DEPLOY</button>
+            <button class="tab" data-tab="loadout">LOADOUT</button>
+            <button class="tab" data-tab="settings">SETTINGS</button>
+            <button class="tab" data-tab="controls">CONTROLS</button>
+            <button class="tab" data-tab="about">BRIEFING</button>
+          </nav>
+
+          <section class="menu-body">
+            <!-- PLAY -->
+            <div class="pane active" data-pane="play">
+              <div class="play-grid">
+                <div class="panel">
+                  <h3>OPERATOR</h3>
+                  <label class="field">
+                    <span>CALLSIGN</span>
+                    <input id="callsign" maxlength="16" placeholder="OPERATOR-000" autocomplete="off" spellcheck="false" />
+                  </label>
+                  <label class="field">
+                    <span>TEAM</span>
+                    <select id="team-select">
+                      <option value="auto">AUTO-BALANCE</option>
+                      <option value="blue">HALDEN (BLUE)</option>
+                      <option value="red">VARKAAN (RED)</option>
+                    </select>
+                  </label>
+                  <div class="statline">
+                    <span>SERVER</span><strong id="server-status">OFFLINE</strong>
+                  </div>
+                  <button id="deploy" class="cta">DEPLOY TO KARST</button>
+                  <button id="deploy-offline" class="ghost hidden">RETRY CONNECTION</button>
+                </div>
+
+                <div class="panel">
+                  <h3>MATCH PARAMETERS</h3>
+                  <ul class="data-list">
+                    <li><span>MODE</span><strong>TEAM DEATHMATCH</strong></li>
+                    <li><span>SCORE LIMIT</span><strong>30 KILLS</strong></li>
+                    <li><span>TIME LIMIT</span><strong>6:00</strong></li>
+                    <li><span>RESPAWN</span><strong>3.0 s</strong></li>
+                    <li><span>NETWORK</span><strong>60 Hz TICK · 20 Hz SNAPSHOT</strong></li>
+                    <li><span>AUTHORITY</span><strong>SERVER-SIDE HIT VALIDATION</strong></li>
+                  </ul>
+                  <h3 class="spaced">MULTIPLAYER TEST</h3>
+                  <p class="note">
+                    Open this same URL in a second browser tab, or on a phone on the same network, to join the
+                    same match. Both clients connect to this server; movement, damage, ammo and score are
+                    validated server-side.
+                  </p>
+                  <div class="url-chip" id="share-url">—</div>
+                </div>
+              </div>
+            </div>
+
+            <!-- LOADOUT -->
+            <div class="pane" data-pane="loadout">
+              <div class="loadout-grid" id="loadout-grid"></div>
+              <p class="note">Primary weapon changes what the server issues you on spawn. Sidearm is fixed for the prototype.</p>
+            </div>
+
+            <!-- SETTINGS -->
+            <div class="pane" data-pane="settings">
+              <div class="settings-grid">
+                <div class="panel">
+                  <h3>INPUT</h3>
+                  <label class="field range">
+                    <span>LOOK SENSITIVITY <b data-out="sensitivity"></b></span>
+                    <input type="range" id="s-sensitivity" min="0.2" max="3" step="0.05" />
+                  </label>
+                  <label class="field range">
+                    <span>ADS SENSITIVITY <b data-out="adsMultiplier"></b></span>
+                    <input type="range" id="s-adsMultiplier" min="0.3" max="1.5" step="0.05" />
+                  </label>
+                  <label class="field range">
+                    <span>FIELD OF VIEW <b data-out="fov"></b></span>
+                    <input type="range" id="s-fov" min="65" max="110" step="1" />
+                  </label>
+                  <label class="field check">
+                    <input type="checkbox" id="s-invertY" /><span>INVERT VERTICAL LOOK</span>
+                  </label>
+                  <label class="field check">
+                    <input type="checkbox" id="s-aimToggle" /><span>AIM AS TOGGLE (TOUCH)</span>
+                  </label>
+                </div>
+
+                <div class="panel">
+                  <h3>VIDEO &amp; AUDIO</h3>
+                  <label class="field">
+                    <span>GRAPHICS PROFILE</span>
+                    <select id="s-graphics">
+                      <option value="low">LOW — MOBILE FIRST</option>
+                      <option value="medium">MEDIUM — BALANCED</option>
+                      <option value="high">HIGH — PC</option>
+                    </select>
+                  </label>
+                  <label class="field range">
+                    <span>RENDER SCALE <b data-out="renderScale"></b></span>
+                    <input type="range" id="s-renderScale" min="0.5" max="1.5" step="0.05" />
+                  </label>
+                  <label class="field range">
+                    <span>MASTER VOLUME <b data-out="volume"></b></span>
+                    <input type="range" id="s-volume" min="0" max="1" step="0.05" />
+                  </label>
+                  <label class="field check">
+                    <input type="checkbox" id="s-showFps" /><span>SHOW PERFORMANCE OVERLAY</span>
+                  </label>
+                  <button id="reset-settings" class="ghost">RESET TO DEFAULTS</button>
+                </div>
+              </div>
+            </div>
+
+            <!-- CONTROLS -->
+            <div class="pane" data-pane="controls">
+              <div class="controls-grid">
+                <div class="panel">
+                  <h3>KEYBOARD &amp; MOUSE</h3>
+                  <ul class="keymap">
+                    <li><span>MOVE</span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></li>
+                    <li><span>SPRINT</span><kbd>SHIFT</kbd></li>
+                    <li><span>CROUCH / SLIDE</span><kbd>CTRL</kbd></li>
+                    <li><span>JUMP</span><kbd>SPACE</kbd></li>
+                    <li><span>FIRE</span><kbd>LMB</kbd></li>
+                    <li><span>AIM (ADS)</span><kbd>RMB</kbd></li>
+                    <li><span>RELOAD</span><kbd>R</kbd></li>
+                    <li><span>WEAPON SLOTS</span><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd></li>
+                    <li><span>SCOREBOARD</span><kbd>TAB</kbd></li>
+                    <li><span>PAUSE</span><kbd>ESC</kbd></li>
+                  </ul>
+                </div>
+                <div class="panel">
+                  <h3>TOUCH</h3>
+                  <ul class="keymap">
+                    <li><span>MOVE</span><kbd>LEFT STICK</kbd></li>
+                    <li><span>LOOK</span><kbd>RIGHT DRAG</kbd></li>
+                    <li><span>FIRE / AIM</span><kbd>FIRE</kbd><kbd>AIM</kbd></li>
+                    <li><span>RELOAD / JUMP</span><kbd>R</kbd><kbd>↑</kbd></li>
+                    <li><span>CROUCH / SPRINT</span><kbd>⌄</kbd><kbd>»</kbd></li>
+                    <li><span>SWAP WEAPON</span><kbd>⇄</kbd></li>
+                  </ul>
+                  <p class="note">Touch layout is scaled by your render scale and respects safe areas on notched phones.</p>
+                </div>
+              </div>
+            </div>
+
+            <!-- ABOUT -->
+            <div class="pane" data-pane="about">
+              <div class="about-grid">
+                <div class="panel">
+                  <h3>OPERATION BLACKOUT — SLICE 1</h3>
+                  <p>
+                    <b>Karst Training Facility</b> is the first playable environment: a live-fire complex with a
+                    two-room signal house, container yards, a watchtower, and a 30 m range. Two fictional
+                    private military contractors — <b>Task Force Halden</b> and the <b>Varkaan Legion</b> — contest
+                    the site in Team Deathmatch.
+                  </p>
+                  <p>
+                    Everything here is original: map, weapons (VK-74, M-90 Kestrel, SD-9), factions and art are
+                    authored for PROJECT FRONTLINE and are not derived from any existing commercial shooter.
+                  </p>
+                  <p class="note">
+                    This build is the vertical slice that validates gunplay, movement, AI and authoritative
+                    networking before the Unreal Engine 5 port. The C++ scaffold in <code>Unreal/</code> mirrors
+                    these systems.
+                  </p>
+                </div>
+                <div class="panel">
+                  <h3>PROTOTYPE SYSTEMS</h3>
+                  <ul class="data-list">
+                    <li><span>MOVEMENT</span><strong>PREDICTION + RECONCILIATION</strong></li>
+                    <li><span>WEAPONS</span><strong>3 · HITSCAN · SERVER SPREAD</strong></li>
+                    <li><span>HIT ZONES</span><strong>HEAD / TORSO / LIMB</strong></li>
+                    <li><span>AI</span><strong>PATROL · INVESTIGATE · ENGAGE · COVER</strong></li>
+                    <li><span>LAG COMP</span><strong>REWIND ≤ 250 ms</strong></li>
+                    <li><span>PLATFORMS</span><strong>PC KEYBOARD/MOUSE · MOBILE TOUCH</strong></li>
+                  </ul>
+                  <div class="credit">Built for the PROJECT FRONTLINE blueprint.</div>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <footer class="menu-foot">
+            <span id="build-tag">PROTOTYPE 0.1.0 · WEBGL VERTICAL SLICE</span>
+            <span id="fps-tag">-- FPS</span>
+          </footer>
+        </div>
+      </div>
+
+      <!-- ============================ OVERLAYS ============================ -->
+      <div id="pause" class="hidden">
+        <div class="pause-panel">
+          <h2>PAUSED</h2>
+          <p>You are still in the match. The server keeps simulating.</p>
+          <button id="resume" class="cta">RESUME</button>
+          <button id="pause-settings" class="ghost">SETTINGS</button>
+          <button id="leave" class="ghost danger">LEAVE MATCH</button>
+        </div>
+      </div>
+
+      <div id="loading">
+        <div class="load-inner">
+          <div class="load-mark">◤</div>
+          <div class="load-text">INITIALISING SIMULATION</div>
+          <div class="load-bar"><div id="load-fill"></div></div>
+          <div class="load-sub" id="load-sub">compiling materials…</div>
+        </div>
+      </div>
+
+      <div id="toast" class="hidden"></div>
+    </div>
+
+    <script type="module" src="/js/main.js"></script>
+  </body>
+</html>
