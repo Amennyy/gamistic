@@ -1,0 +1,17 @@
+# Render blueprint (also a readable example for any Node host).
+# No build step: the runtime has zero npm dependencies.
+services:
+  - type: web
+    name: project-frontline
+    runtime: node
+    plan: free
+    buildCommand: "node --version"
+    startCommand: "node server/index.js"
+    healthCheckPath: /health
+    envVars:
+      - key: HOST
+        value: 0.0.0.0
+      - key: PORT
+        value: 3000
+      - key: NODE_VERSION
+        value: 22.22.3

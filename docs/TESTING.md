@@ -1,11 +1,13 @@
 # Testing
 
 ```bash
-npm test               # all 60 tests, ~14 s
+npm test               # all 80 tests, ~16 s
 npm run test:unit      # shared simulation + server rules
 npm run test:ai        # bot perception, engagement, friendly fire
 npm run test:client    # prediction, HUD DOM, render module contracts
 npm run test:e2e       # boots a real server, two ws clients
+node --test test/routing.test.js  # deployment routing + built-in WebSocket server
+npm run doctor         # live deployment self-check
 npm run smoke:render   # mocked-WebGL2 construction + 30 render frames
 npm run smoke:app      # real client in JSDOM: menu -> join -> move -> fire
 npm run verify         # npm test + render smoke
@@ -23,6 +25,9 @@ npm run verify         # npm test + render smoke
 | `test/client-ui.test.js` | 8 | HUD DOM (vitals, ammo, reload, killfeed cap, clock, scope, hitmarker, death, scoreboard, damage arcs) and `NetClient` (join, interpolation, match, ping, fire payload, disconnect). |
 | `test/client-render.test.js` | 3 | Render module contracts: `World`, `ViewModel`, `surfaceMaterial` exports; every map material has a texture spec. |
 | `test/server.e2e.test.js` | 1 | Real server + two `ws` clients: join, teams, bot fill, identical scores, replicated movement, shot broadcast, server ammo decrement, double-fire rejection, reload refill. |
+| `test/assets.test.js` | 5 | Every bare import is in the import map and committed, every relative import resolves inside a served root with matching filename casing, page assets exist, every DOM id the code queries exists, CSS `url()` targets exist. |
+| `test/websocket.test.js` | 8 | The built-in RFC 6455 server, driven by a raw TCP client: handshake accept key, wrong path, masked echo, fragmented reassembly, ping/pong, 16-bit lengths, unmasked-frame rejection, payload cap. |
+| `test/routing.test.js` | 7 | Deployment: page at `/` and `/client/`, every imported module and its MIME type, vendored three, proxy path prefixes, traversal rejection, `/health`, and a WebSocket handshake + join through the built-in server. |
 
 `scripts/app-smoke.mjs` is the closest automated substitute for a human opening the page: it boots the real
 `main.js` in JSDOM with a mocked GPU, clicks **DEPLOY**, joins the real server, presses `W`, asserts the player
@@ -70,6 +75,13 @@ build playable:
 **Two-player**
 
 See the manual test in [NETWORKING.md](NETWORKING.md#manual-two-player-test).
+
+## Deployment regression
+
+The original deployment failed with the host's "page not found": the process imported `ws`, so a checkout without
+`node_modules` crashed before listening. The runtime now has zero dependencies (vendored three, built-in WebSocket
+server), and `test/routing.test.js` plus `scripts/doctor.mjs` cover exactly that path — including booting a copy of
+the repo with `node_modules` deleted.
 
 ## Gaps / next tests
 

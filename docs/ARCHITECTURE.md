@@ -42,8 +42,11 @@ gravity, air control or collision. That is the core anti-drift decision of the p
 
 ### `server/`
 
-- `index.js` — HTTP static server with a **whitelist** (`/`, `/css`, `/js`, `/shared`, `/vendor`), `/health`,
-  `/ws` upgrade, 60 Hz fixed loop, per-socket client state, 20 Hz snapshot broadcast.
+- `index.js` — HTTP static server with a **whitelist** (`/`, `/css`, `/js`, `/shared`, `/client`, `/vendor`),
+  `/health`, `/ws` upgrade, 60 Hz fixed loop, per-socket client state, 20 Hz snapshot broadcast. Routing tolerates
+  a proxy path prefix and serves the page at both `/` and `/client/`.
+- `websocket.js` — a small RFC 6455 server (handshake, masking, fragmentation, ping/pong, close codes, payload
+  cap) so the runtime has **no npm dependencies**. The protocol layer above it still validates every message.
 - `game.js` — match simulation: join/team/loadout, input ingestion (rate-limited to one per tick), fire
   validation (rate, magazine, reload, switch timers, spawn protection), spread rolled from a server seed,
   damage + kills + score, respawn timers, match clock and states, per-player movement history for lag comp.
@@ -88,8 +91,8 @@ map size, extra point lights, particle counts and map detail:
 | Medium (default) | ≤1.35 | 1024 PCF | off | standard |
 | High | ≤1.8 | 2048 PCF | on | full |
 
-The client never loads a CDN asset: three.js is served from `node_modules` as `/vendor/*`, and every texture is
-generated at runtime.
+The client never loads a CDN asset: three.js is committed in `vendor/` and served as `/vendor/*`, and every
+texture is generated at runtime. That is what makes the build deployable with zero installs.
 
 ## Extension recipes
 

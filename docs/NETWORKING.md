@@ -29,6 +29,9 @@ spend ammo it does not have, damage a teammate, or change the score.
 
 ## Protocol (v1, JSON over WebSocket)
 
+Transport: a built-in RFC 6455 server (`server/websocket.js`) speaking text frames, with ping/pong heartbeat,
+a 32 KB payload cap and masked-frame enforcement. No third-party WebSocket dependency is required to deploy.
+
 Client → server: `join`, `input`, `fire`, `reload`, `switch`, `ping`, `team`, `loadout`, `ready`.
 Server → client: `welcome`, `snap`, `shot`, `damage`, `kill`, `respawn`, `match`, `pong`, `pjoin`, `pleave`,
 `error`, `chat`.
